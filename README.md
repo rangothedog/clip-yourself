@@ -71,7 +71,7 @@ dotnet run --project src/ClipYourself.Desktop
 .\scripts\build-installer.ps1
 ```
 
-Publishes the desktop app self-contained (win-x64) and builds `installer/bin/Release/ClipYourself-1.0.7-win-x64.msi` via WiX v5 (restored from NuGet — nothing to install). The MSI installs to Program Files with a Start Menu shortcut, supports major upgrades, and is copied into `website/public/downloads/` for the site's download link. The installer project is in the solution but excluded from normal builds; in Visual Studio it loads with the [HeatWave](https://www.firegiant.com/products/heatwave/) extension.
+Publishes the desktop app self-contained (win-x64) and builds `installer/bin/Release/ClipYourself-1.0.8-win-x64.msi` via WiX v5 (restored from NuGet — nothing to install). The MSI installs to Program Files with a Start Menu shortcut, supports major upgrades, and is copied into `website/public/downloads/` for the site's download link. The installer project is in the solution but excluded from normal builds; in Visual Studio it loads with the [HeatWave](https://www.firegiant.com/products/heatwave/) extension.
 
 The same script also writes a portable ZIP and `checksums.txt` (SHA-256) next to the MSI, prunes older-version artifacts, and — when npm is on PATH — builds the site and packages it as `clip-yourself.zip` at the repo root (site + `downloads/`), ready to copy to the web server.
 
