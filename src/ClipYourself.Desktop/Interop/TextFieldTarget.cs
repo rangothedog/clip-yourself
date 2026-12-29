@@ -203,11 +203,13 @@ public static class KeystrokeTyper
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline && !cancel.IsCancellationRequested &&
-               ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0)
+               (IsDown(VK_SHIFT) || IsDown(VK_CONTROL) || IsDown(VK_MENU)))
         {
             Thread.Sleep(15);
         }
     }
+
+    private static bool IsDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     private static bool Flush(List<INPUT> batch)
     {

@@ -18,12 +18,18 @@ public sealed class AppBarService
     private const int ABE_RIGHT = 2;
     private const int ABN_POSCHANGED = 1;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int WM_WINDOWPOSCHANGING = 0x0046;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const int MinimizedCoordinate = -32000;
 
     private readonly Window _window;
     private HwndSource? _source;
     private IntPtr _hwnd;
     private uint _callbackId;
     private bool _registered;
+    private RECT _dockRect;
+    private bool _hasDockRect;
 
     public bool IsDocked => _registered;
 
@@ -56,6 +62,7 @@ public sealed class AppBarService
         SHAppBarMessage(ABM_REMOVE, ref data);
         _source?.RemoveHook(WndProc);
         _registered = false;
+        _hasDockRect = false;
     }
 
     /// <summary>Re-reserves space (call after the width changes).</summary>
@@ -84,6 +91,8 @@ public sealed class AppBarService
         SHAppBarMessage(ABM_SETPOS, ref data);
 
         var r = data.rc;
+        _dockRect = r;
+        _hasDockRect = true;
         MoveWindow(_hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top, true);
     }
 
@@ -94,7 +103,44 @@ public sealed class AppBarService
             SetPosition();
             handled = true;
         }
+        else if (msg == WM_WINDOWPOSCHANGING && _hasDockRect)
+        {
+            PinToDockRect(lParam);
+        }
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Holds a docked bar to its reserved rectangle. Right after ABM_SETPOS shrinks the
+    /// work area, the system "rescues" windows lying outside it — including this one, which
+    /// sits in the very strip it reserved — by shoving it one bar-width left, leaving the
+    /// reserved strip empty. Nothing notifies the bar of that, so instead of chasing the move
+    /// afterwards, veto it: any move/resize while docked lands on the dock rectangle.
+    /// Minimizing is let through (the bar undocks once minimized).
+    /// </summary>
+    private void PinToDockRect(IntPtr lParam)
+    {
+        var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+        var moving = (pos.flags & SWP_NOMOVE) == 0;
+        var sizing = (pos.flags & SWP_NOSIZE) == 0;
+        if (!moving && !sizing) return;
+        if (IsIconic(_hwnd) || (moving && pos.x <= MinimizedCoordinate)) return;
+
+        var r = _dockRect;
+        var changed = false;
+        if (moving && (pos.x != r.left || pos.y != r.top))
+        {
+            pos.x = r.left;
+            pos.y = r.top;
+            changed = true;
+        }
+        if (sizing && (pos.cx != r.right - r.left || pos.cy != r.bottom - r.top))
+        {
+            pos.cx = r.right - r.left;
+            pos.cy = r.bottom - r.top;
+            changed = true;
+        }
+        if (changed) Marshal.StructureToPtr(pos, lParam, false);
     }
 
     private APPBARDATA NewData() => new()
@@ -105,6 +151,15 @@ public sealed class AppBarService
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int left, top, right, bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS
+    {
+        public IntPtr hwnd;
+        public IntPtr hwndInsertAfter;
+        public int x, y, cx, cy;
+        public uint flags;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct APPBARDATA
@@ -134,6 +189,9 @@ public sealed class AppBarService
 
     [DllImport("user32.dll")]
     private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int w, int h, bool repaint);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
